@@ -1,0 +1,18 @@
+# Sistem & editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Dependensi
+node_modules/
+.venv/
+__pycache__/
+
+# Hasil render (video contoh tetap disertakan)
+*.mp4
+!skills/*/contoh/*.mp4
+snaps/
+*.wav
+*.mp3
+.env

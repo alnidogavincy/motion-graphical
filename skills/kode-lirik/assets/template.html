@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kode Lirik</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,500;0,700;1,500&family=Plus+Jakarta+Sans:wght@600;800&display=swap" rel="stylesheet">
+<style>
+  html,body{margin:0;height:100%;background:#000;overflow:hidden}
+  #c{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);max-width:100vw;max-height:100vh;display:block}
+  #ui{position:fixed;left:12px;right:12px;bottom:12px;display:none;gap:10px;align-items:center;font:13px system-ui;color:#ccc;background:#141414cc;padding:8px 12px;border-radius:10px}
+  #ui input{flex:1}
+</style>
+</head>
+<body>
+<canvas id="c" width="1080" height="1920"></canvas>
+<div id="ui"><button id="pp">▶</button><input id="scrub" type="range" min="0" step="0.01"><span id="tt"></span></div>
+<script>
+/* =====================================================================
+   CONFIG — CUKUP EDIT BAGIAN INI UNTUK LAGU BARU
+   Semua waktu dalam detik sejak video mulai.
+   `lirik` = kata yang dinyanyikan, urut; tiap kata harus ada di `kode`.
+   `kata`  = detik mulai tiap kata pada `lirik` (jumlahnya sama).
+   ===================================================================== */
+const CONFIG = {
+  judul: "Belajar Pulang", penyanyi: "contoh kode-lirik",
+  berkas: "pulang.js", brand: "", audio: "",
+  teks: true,                          // lirik biasa di bawah, menyala per kata
+  tema: "tinta",                       // tinta | senja | hutan | neon | kertas
+  bpm: 90, ketukan: 0, hentak: 1,      // hentak 0 = kamera tidak ikut irama
+  baris: [
+    { t: .4,  kode: 'async function pulang() {', lirik: 'pulang', kata: [1.0], kamera: 'dekat' },
+    { t: 2.0, kode: '  let hujan = "turun lagi";', lirik: 'hujan turun lagi', kata: [2.33, 3.0, 3.67], kamera: 'kiri' },
+    { t: 4.7, kode: '  while (kota.belumTidur()) {', lirik: 'kota belum tidur', kata: [5.0, 5.67, 6.33], kamera: 'kanan' },
+    { t: 7.3, kode: '    lampu.padam("satu satu");', lirik: 'lampu padam satu satu', kata: [7.33, 7.83, 8.67, 9.0], kamera: 'bawah' },
+    { t: 9.9, kode: '    aku.tunggu("kamu");', lirik: 'aku tunggu kamu', kata: [10.0, 10.33, 11.33], kamera: 'dekat' },
+    { t: 12.0, kode: '  }' },
+    { t: 12.3, kode: '  if (!kamu.datang)', lirik: 'kamu datang', kata: [12.67, 13.33], kamera: 'kiri' },
+    { t: 14.2, kode: '    return "belajar pulang";', lirik: 'belajar pulang', kata: [14.67, 15.33], kamera: 'dekat' },
+    { t: 16.2, kode: '}' },
+  ],
+  efek: [                              // `baris` dihitung dari 1
+    { jenis: 'info',   baris: 1, kata: 'pulang', teks: 'pulang(): Janji', t: 1.35, d: 1 },
+    { jenis: 'saran',  baris: 2, kata: '"turun' },
+    { jenis: 'daftar', baris: 4, t: 7.95, sampai: 8.67, pilihan: ['"satu satu"', '"semua"', '"sebentar"'], pilih: 0 },
+    { jenis: 'tekan',  baris: 5, kata: 'kamu' },
+    { jenis: 'salah',  baris: 7, kata: 'datang', pesan: 'tidak ditemukan', t: 13.6, sampai: 14.3 },
+    { jenis: 'tekan',  baris: 8, kata: 'pulang' },
+  ],
+  akhir: { t: 16.5, perintah: 'node pulang.js', hasil: ['✓ sampai di rumah'], d: 3.8 },
+};
+
+/* =====================================================================
+   ENGINE — biasanya tidak perlu diubah
+   ===================================================================== */
+const W=1080,H=1920,PW=1000,PH=1500,K=1.75,FS=42,CW=FS*.6,LH=76,X0=96,Y0=158,LENGKUNG=1150,MAXBARIS=15,MAXKOLOM=34;
+const MONO="'JetBrains Mono',Consolas,monospace",SANS="'Plus Jakarta Sans',system-ui,sans-serif";
+const clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v)),lerp=(a,b,k)=>a+(b-a)*k,smooth=(a,b,v)=>{const k=clamp((v-a)/(b-a||1e-6));return k*k*(3-2*k)};
+const back=k=>{k=clamp(k);const c=1.7;return 1+(c+1)*(k-1)**3+c*(k-1)**2},rad=d=>d*Math.PI/180;
+const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255),alpha=(h,a)=>{const c=rgb(h).map(v=>Math.round(v*255));return`rgba(${c},${a})`};
+const Q=new URLSearchParams(location.search),RENDER=Q.has('render');
+
+/* ---------- tema: latar (bawah, atas, dua cahaya) dan warna kode ---------- */
+const TEMA={
+  tinta:{latar:['#0b1030','#1b2560','#4a6cf0','#e58a5b'],panel:'#10152f',bilah:'#0a0e23',teks:'#dfe6ff',redup:'#66709f',kunci:'#8fb0ff',fungsi:'#ffd08a',string:'#ffa184',angka:'#9be7c4',aksen:'#ffb35c',mekar:.85},
+  senja:{latar:['#2a0f2e','#7a2a45','#ff7a4d','#c23f8a'],panel:'#26122b',bilah:'#1a0b1f',teks:'#ffe9dc',redup:'#93697f',kunci:'#ff9a76',fungsi:'#ffe08a',string:'#ff9ec4',angka:'#ffc46b',aksen:'#ff6f59',mekar:.8},
+  hutan:{latar:['#06201c','#12483a','#38b27a','#d8c25a'],panel:'#0b231f',bilah:'#071815',teks:'#e4f5e6',redup:'#5e8a78',kunci:'#7fe0a4',fungsi:'#f3e07c',string:'#a9e8dc',angka:'#ffbf80',aksen:'#c8f05a',mekar:.75},
+  neon:{latar:['#0a0416','#2b0a55','#e0229b','#1bc6e8'],panel:'#110722',bilah:'#0a0416',teks:'#f4eaff',redup:'#75609c',kunci:'#ff5cc8',fungsi:'#66f0ff',string:'#f6ff70',angka:'#9dff9a',aksen:'#ff3fae',mekar:1.15},
+  kertas:{latar:['#d9cdb8','#f1e8d8','#ffffff','#e9a98a'],panel:'#fffaf0',bilah:'#efe5d3',teks:'#2c2a35',redup:'#a4998a',kunci:'#2d55c9',fungsi:'#a33d1e',string:'#17795e',angka:'#8a3fa8',aksen:'#e4572e',mekar:0,terang:1},
+};
+const masalah=[],lapor=s=>{if(!masalah.includes(s))masalah.push(s)};
+const namaTema=Q.get('tema')||CONFIG.tema||'tinta';if(!TEMA[namaTema])lapor(`tema "${namaTema}" tidak ada; pilihan: ${Object.keys(TEMA).join(', ')}`);
+const C={...(TEMA[namaTema]||TEMA.tinta),...(CONFIG.warna||{})};
+
+/* ---------- pewarnaan kode ---------- */
+const KUNCI=new Set('async await function return const let var if else while for of in new class this throw try catch finally import from export default break continue switch case typeof null true false undefined def self None True False and or not print fn match'.split(' '));
+function warnai(s){const w=Array(s.length).fill(C.redup),re=/(\/\/.*|#\s.*)|("[^"]*"?|'[^']*'?|`[^`]*`?)|(\d+(?:\.\d+)?)|([\p{L}_$][\p{L}\p{N}_$]*)|([=!<>&|+*?-]+)/gu;let m;
+  while(m=re.exec(s)){const n=m[0],c=m[1]?C.redup:m[2]?C.string:m[3]?C.angka:m[4]?(KUNCI.has(n)?C.kunci:/^\s*\(/.test(s.slice(re.lastIndex))?C.fungsi:C.teks):C.aksen;for(let i=0;i<n.length;i++)w[m.index+i]=c}
+  return w}
+
+/* ---------- jadwal: tiap huruf punya detik muncul ---------- */
+const B=CONFIG.baris.map((b,i)=>{const s=b.kode||'',no=i+1,berikut=CONFIG.baris[i+1]?.t??CONFIG.akhir?.t??b.t+3;
+  const lirik=b.lirik!=null?b.lirik.split(/\s+/).filter(Boolean):(s.match(/[\p{L}\p{N}'’]+/gu)||[]).filter(x=>!KUNCI.has(x));
+  const low=s.toLowerCase(),pos=[];let p=0;
+  for(const x of lirik){const k=low.indexOf(x.toLowerCase(),p);if(k<0){lapor(`baris ${no}: kata "${x}" tidak ada (atau tidak urut) di kode`);continue}pos.push([k,k+x.length]);p=k+x.length}
+  let kata=b.kata;if(kata&&kata.length!==lirik.length){lapor(`baris ${no}: ${lirik.length} kata lirik tetapi ${kata.length} waktu`);kata=null}
+  if(kata&&pos.length!==lirik.length)kata=null;
+  if(!kata){const d=Math.max(.2,(b.d??(berikut-b.t)*.75)),tot=pos.reduce((a,[x,y])=>a+y-x+2,0)||1;let q=b.t+.08;kata=pos.map(([x,y])=>{const r=q;q+=(y-x+2)/tot*d;return r})}
+  kata.forEach((k,j)=>{if(k<(j?kata[j-1]:b.t)-1e-6)lapor(`baris ${no}: waktu kata ke-${j+1} (${k}) mundur`)});
+  if(s.length>MAXKOLOM)lapor(`baris ${no}: ${s.length} huruf, maksimal ${MAXKOLOM}`);
+  const at=Array(s.length).fill(b.t),isi=(a,z,t0,t1)=>{for(let c=a;c<z;c++)at[c]=lerp(t0,t1,(c-a)/Math.max(1,z-a))};
+  const indent=s.length-s.trimStart().length;let c=indent,q=b.t;
+  pos.forEach(([x,y],j)=>{const mulai=kata[j],akhir=Math.min(mulai+Math.min(.42,(y-x)*.05),(kata[j+1]??1e9)-.02);j?isi(c,x,q,Math.min(q+.035*(x-c),mulai)):isi(c,x,Math.max(b.t,mulai-.05*(x-c)),mulai);isi(x,y,mulai,Math.max(mulai,akhir));c=y;q=Math.max(mulai,akhir)});
+  isi(c,s.length,q,q+.035*(s.length-c));
+  return{...b,no,s,at,lirik,kata,pos,warna:warnai(s),indent,mulai:b.t,selesai:s.length?at[s.length-1]:b.t,efek:[]}});
+B.forEach((b,i)=>{if(i&&b.mulai<B[i-1].mulai)lapor(`baris ${b.no}: mulai sebelum baris ${i}`);else if(i&&b.mulai<B[i-1].selesai-.02)lapor(`baris ${b.no}: mulai (${b.mulai}) sebelum baris ${i} selesai diketik (${B[i-1].selesai.toFixed(2)})`)});
+const JENIS=['tekan','saran','salah','pilih','ganti','daftar','info'];
+for(const e0 of CONFIG.efek||[]){const b=B[e0.baris-1],e={...e0};if(!b){lapor(`efek ${e.jenis}: baris ${e.baris} tidak ada`);continue}if(!JENIS.includes(e.jenis)){lapor(`efek "${e.jenis}" tidak dikenal; pilihan: ${JENIS.join(', ')}`);continue}
+  if(e.jenis!=='daftar'){const k=e.ke_n===2?b.s.indexOf(e.kata,b.s.indexOf(e.kata)+1):b.s.indexOf(e.kata);if(!e.kata||k<0){lapor(`efek ${e.jenis} baris ${e.baris}: "${e.kata}" tidak ada di kode`);continue}e.a=k;e.z=k+e.kata.length;e.terbit=b.at[k];e.penuh=b.at[e.z-1]}
+  if(e.jenis==='saran'){const w=b.pos.findIndex(([,z])=>z>e.a);e.terima=e.terima??(w<0?e.terbit:b.kata[w]);e.t=e.t??Math.max(b.mulai,(e.a?b.at[e.a-1]:b.mulai)+.05);if(e.terima-e.t<.2)lapor(`efek saran baris ${e.baris}: saran hanya terlihat ${(e.terima-e.t).toFixed(2)} dtk; beri jeda sebelum "${e.kata}"`);for(let c=e.a;c<b.s.length;c++)b.at[c]=e.terima}
+  else e.t=e.t??(e.jenis==='daftar'?b.mulai:e.penuh);
+  b.efek.push(e)}
+B.forEach(b=>{b.selesai=b.s.length?Math.max(...b.at):b.mulai;for(const e of b.efek)if(e.jenis==='ganti'){e.hapus=.05*e.kata.length;e.selesai=e.t+e.hapus+.08+.06*e.ke.length;b.selesai=Math.max(b.selesai,e.selesai)}});
+const AK=CONFIG.akhir,TOTAL=CONFIG.durasi??(AK?AK.t+(AK.d??3.8):(B.at(-1)?.selesai??0)+1.5);
+if(AK&&B.length&&AK.t<B.at(-1).selesai-.02)lapor(`akhir.t (${AK.t}) sebelum baris terakhir selesai (${B.at(-1).selesai.toFixed(2)})`);
+const aktif=t=>{let i=0;for(let j=1;j<B.length;j++)if(t>=B[j].mulai)i=j;return i};
+// isi baris pada detik t: [{ch, warna, at}] sesudah efek "ganti"
+function isiBaris(b,t){const a=[];let n=b.s.length;for(let c=0;c<n;c++)a.push({ch:b.s[c],w:b.warna[c],at:b.at[c],c});
+  for(const e of b.efek)if(e.jenis==='ganti'&&t>=e.t){const i=a.findIndex(x=>x.c===e.a),h=Math.floor(clamp((t-e.t)/e.hapus)*e.kata.length),q=t-e.t-e.hapus-.08,baru=q>0?Math.min(e.ke.length,Math.floor(q/.06)+1):0,sisa=e.kata.length-h;
+    a.splice(i+(baru?0:sisa),e.kata.length-(baru?0:sisa),...[...e.ke.slice(0,baru)].map((ch,j)=>({ch,w:C.aksen,at:e.t+e.hapus+.08+j*.06,c:-1})));e.kolom=i+(baru||sisa)}
+  return a}
+function kolom(b,t){for(const e of b.efek)if(e.jenis==='ganti'&&t>=e.t&&t<e.selesai+.2){isiBaris(b,t);return e.kolom}
+  let n=0;for(let c=0;c<b.s.length;c++)if(b.at[c]<=t)n=c+1;return Math.max(b.indent,n)}
+
+/* ---------- kamera: tujuan per baris, lalu dihaluskan ---------- */
+const KAMERA={ // lebar layar yang terlihat (px panel), putar, angkat, miring, geser vertikal
+  dekat:{lebar:600,yaw:-7,pitch:4,roll:-1},kiri:{lebar:650,yaw:-24,pitch:6,roll:-3},kanan:{lebar:660,yaw:21,pitch:5,roll:3},
+  atas:{lebar:680,yaw:-8,pitch:24,roll:-2},bawah:{lebar:670,yaw:12,pitch:-19,roll:2.5},lebar:{lebar:1180,yaw:-13,pitch:7,roll:-1.5}};
+const URUT=['dekat','kiri','kanan','bawah','dekat','atas'],FOV=34,PERLEBAR=1/(2*Math.tan(rad(FOV/2))*W/H);
+B.forEach(b=>{if(b.kamera&&!KAMERA[b.kamera])lapor(`baris ${b.no}: kamera "${b.kamera}" tidak ada; pilihan: ${Object.keys(KAMERA).join(', ')}`)});
+const gulung=i=>Math.max(0,i-MAXBARIS+1)*LH;
+function tujuan(t){
+  if(AK&&t>=AK.t){const q=t-AK.t,L=AK.lebar??2.1+.25*((AK.hasil?.length||1)-1);if(q<L)return[-125,1290,700,-10,3,-1.5,Math.max(0,B.length-12)*LH];return[0,PH/2-20,1330,9,3,0,Math.max(0,B.length-12)*LH]}
+  const i=aktif(t),b=B[i],k=KAMERA[b.kamera]||KAMERA[URUT[i%URUT.length]],g=gulung(i),kiri=X0+b.indent*CW-PW/2,cur=X0+kolom(b,t)*CW-PW/2;
+  let lebar=k.lebar;for(const e of b.efek)if(e.jenis==='daftar'&&t>e.t-.1&&t<e.sampai)lebar=Math.max(lebar,720);
+  const half=lebar/2,x=Math.max(kiri-46+half,cur-half+lebar*.2);
+  return[k===KAMERA.lebar?0:Math.min(x,PW/2-half*.55),Y0+i*LH-g-10,lebar,k.yaw,k.pitch,k.roll,g]}
+// tujuan dicuplik 120x per detik lalu diratakan dengan jendela lonceng, supaya gerak kamera mulus
+const LAJU=120,JD=54,GRID=Array.from({length:Math.ceil(TOTAL*LAJU)+2},(_,i)=>tujuan(Math.min(i/LAJU,TOTAL)));
+const HALUS=GRID.map((_,i)=>{const o=Array(7).fill(0);let n=0;for(let d=-JD;d<=JD;d++){const w=Math.exp(-3.2*(d/JD)**2),v=GRID[clamp(i+d+10,0,GRID.length-1)];n+=w;for(let k=0;k<7;k++)o[k]+=v[k]*w}return o.map(v=>v/n)});
+function halus(t){const p=clamp(t*LAJU,0,HALUS.length-1.001),i=Math.floor(p),a=HALUS[i],b=HALUS[i+1];return a.map((v,k)=>lerp(v,b[k],p-i))}
+function denyut(t){if(!CONFIG.bpm||!CONFIG.hentak)return 0;const p=(t-(CONFIG.ketukan||0))*CONFIG.bpm/60;const q=p%1;return p<0?0:smooth(0,.14,q)*Math.exp(-4*q)*1.5*CONFIG.hentak}
+function kameraDi(t){const[x,y,lebar,yaw,pitch,roll]=halus(t),a=x/LENGKUNG,buka=1-smooth(0,1.1,t);
+  const D=lebar*PERLEBAR*(1-.014*denyut(t))*(1+.55*buka),Y=rad(yaw+Math.sin(t*.55)*2.2+buka*16)-a*.55,P=rad(pitch+Math.sin(t*.43+1)*1.3),at=[LENGKUNG*Math.sin(a),PH/2-y,LENGKUNG*(1-Math.cos(a))];
+  return{at,D,yaw:Y,roll:rad(roll+Math.sin(t*.37+2)*.6),eye:[at[0]+D*Math.sin(Y)*Math.cos(P),at[1]+D*Math.sin(P),at[2]+D*Math.cos(Y)*Math.cos(P)]}}
+
+/* ---------- gambar panel (lapis 0) dan lapis melayang (lapis 1) ---------- */
+const kanvas=()=>{const c=document.createElement('canvas');c.width=PW*K;c.height=PH*K;const x=c.getContext('2d');x.scale(K,K);return x},L0=kanvas(),L1=kanvas();
+const font=(x,s,b=500,it='')=>x.font=`${it} ${b} ${s}px ${MONO}`,kotak=(x,a,b,w,h,r,f)=>{x.beginPath();x.roundRect(a,b,w,h,r);x.fillStyle=f;x.fill()};
+const KX=c=>X0+c*CW;
+function gambarPanel(t){const x=L0,f=L1,i=aktif(t),g=halus(t)[6],Y=n=>Y0+n*LH-g;
+  for(const q of[x,f]){q.save();q.clearRect(0,0,PW,PH);q.textBaseline='middle'}
+  x.beginPath();x.roundRect(2,2,PW-4,PH-4,30);x.clip();x.fillStyle=C.panel;x.fillRect(0,0,PW,PH);
+  const mu=clamp((t-B[i].mulai)/.18),yA=lerp(Y(Math.max(0,i-1)),Y(i),smooth(0,1,mu));
+  x.fillStyle=alpha(C.teks,C.terang?.055:.05);x.fillRect(0,yA-LH/2,PW,LH);x.fillStyle=C.aksen;x.fillRect(0,yA-LH/2,6,LH);
+  B.forEach((b,n)=>{if(t<b.mulai)return;const y=Y(n);if(y<40||y>PH+LH)return;const A=isiBaris(b,t),lama=n===i?1:lerp(1,C.terang?.62:.5,smooth(0,.8,t-B[n+1].mulai)),now=n===i;
+    font(x,28);x.textAlign='right';x.fillStyle=now?C.teks:C.redup;x.globalAlpha=now?.9:.55;x.fillText(b.no,X0-30,y+1);x.textAlign='left';x.globalAlpha=1;
+    x.strokeStyle=alpha(C.redup,.22);x.lineWidth=2;for(let k=0;k<b.indent;k+=2){x.beginPath();x.moveTo(KX(k)+3,y-LH/2);x.lineTo(KX(k)+3,y+LH/2);x.stroke()}
+    const angkat=new Map();
+    for(const e of b.efek){
+      if(e.jenis==='pilih'){const p=smooth(e.t,e.t+.22,t)*(1-smooth(e.t+(e.d??1),e.t+(e.d??1)+.15,t));if(p>0)kotak(x,KX(e.a)-4,y-29,(e.z-e.a)*CW*smooth(e.t,e.t+.22,t)+8,58,8,alpha(C.aksen,.38*p))}
+      if(e.jenis==='tekan'){const d=e.d??1.1,p=back((t-e.terbit)/.3)*(1-smooth(e.penuh+d,e.penuh+d+.35,t));if(t>=e.terbit&&p>.001)for(let c=e.a;c<e.z;c++)angkat.set(c,[p,e])}}
+    A.forEach((q,c)=>{if(q.at>t||q.ch===' ')return;const umur=t-q.at,baru=now?Math.exp(-umur*5):0,p=angkat.get(q.c);
+      if(p){const[k,e]=p,m=KX((e.a+e.z)/2);x.globalAlpha=.16*k;font(x,FS,700);x.fillStyle=C.terang?'#000':C.aksen;x.fillText(q.ch,KX(c)+8*k,y+12*k);x.globalAlpha=1;
+        f.save();f.translate(m,y);const s=1+Math.min(.32,34/((e.z-e.a)*CW))*k;f.scale(s,s);f.translate(-m,-y);font(f,FS,700);f.shadowColor=C.aksen;f.shadowBlur=C.terang?0:30*k;f.fillStyle=C.aksen;f.fillText(q.ch,KX(c),y);f.restore();return}
+      x.save();x.globalAlpha=lama;font(x,FS,now?700:500);x.fillStyle=q.w;if(baru>.04&&!C.terang){x.shadowColor=q.w;x.shadowBlur=26*baru}if(umur<.09){const s=lerp(1.3,1,umur/.09);x.translate(KX(c)+CW/2,y);x.scale(s,s);x.translate(-KX(c)-CW/2,-y)}x.fillText(q.ch,KX(c),y);x.restore()});
+    for(const e of b.efek){
+      if(e.jenis==='saran'&&t>=e.t&&t<e.terima){x.globalAlpha=smooth(e.t,e.t+.12,t)*.95;font(x,FS,500,'italic');x.fillStyle=C.redup;x.fillText(b.s.slice(e.a),KX(e.a),y);x.globalAlpha=1;const w=74,px=KX(e.a)+10;f.globalAlpha=smooth(e.t+.05,e.t+.2,t);kotak(f,px,y+36,w,40,9,C.bilah);f.strokeStyle=alpha(C.aksen,.8);f.lineWidth=2.5;f.stroke();font(f,23,700);f.fillStyle=C.teks;f.textAlign='center';f.fillText('Tab',px+w/2,y+57);f.textAlign='left';f.globalAlpha=1}
+      if(e.jenis==='salah'&&t>=e.t&&t<(e.sampai??1e9)+.2){const p=smooth(e.t,e.t+.2,t)*(1-smooth(e.sampai??1e9,(e.sampai??1e9)+.2,t)),a=KX(e.a),z=lerp(a,KX(e.z),smooth(e.t,e.t+.2,t));x.strokeStyle=C.terang?'#d1203f':'#ff5470';x.lineWidth=4;x.globalAlpha=p;x.beginPath();for(let k=a;k<=z;k+=2)x.lineTo(k,y+29+Math.sin((k-a)*.42)*4);x.stroke();x.globalAlpha=1;
+        if(e.pesan)gelembung(f,'× '+e.pesan,KX((e.a+e.z)/2),y+70,p,'#d92b4b','#fff')}
+      if(e.jenis==='info'){const d=e.d??1.3,p=back((t-e.t)/.25)*(1-smooth(e.t+d,e.t+d+.18,t));if(t>=e.t&&p>.01)gelembung(f,e.teks,KX((e.a+e.z)/2),y-70,p,C.bilah,C.teks,1)}
+      if(e.jenis==='daftar'&&t>=e.t&&t<e.sampai+.15)daftar(f,e,t,KX(kolom(b,Math.min(t,e.sampai-.02))),y+44)}
+    if(now&&!(AK&&t>=AK.t)){const cx=KX(kolom(b,t)),diam=t-Math.max(b.mulai,...b.at.filter(v=>v<=t)),on=diam<.35||(diam*1.6)%1<.55;if(on){x.shadowColor=C.aksen;x.shadowBlur=C.terang?0:22;kotak(x,cx+3,y-28,6,56,3,C.aksen);x.shadowBlur=0}}
+  });
+  // bilah judul
+  x.fillStyle=C.bilah;x.fillRect(0,0,PW,86);font(x,27,700);const lw=x.measureText(CONFIG.berkas).width+92;x.fillStyle=C.panel;x.beginPath();x.roundRect(26,18,lw,80,[16,16,0,0]);x.fill();x.fillStyle=C.aksen;x.beginPath();x.arc(56,53,8,0,7);x.fill();x.fillStyle=C.teks;x.fillText(CONFIG.berkas,78,54);
+  font(x,24);x.fillStyle=C.redup;x.textAlign='right';x.fillText(CONFIG.judul||'',PW-34,54);x.textAlign='left';
+  if(AK&&t>=AK.t)terminal(x,t-AK.t);
+  x.strokeStyle=alpha(C.teks,C.terang?.12:.2);x.lineWidth=4;x.beginPath();x.roundRect(2,2,PW-4,PH-4,30);x.stroke();
+  x.restore();f.restore()}
+function gelembung(f,s,cx,cy,p,bg,fg,tepi){font(f,27,700);const w=f.measureText(s).width+40;cx=clamp(cx,w/2+14,PW-w/2-14);f.save();f.globalAlpha=clamp(p);f.translate(cx,cy);f.scale(lerp(.8,1,p),lerp(.8,1,p));f.shadowColor='#0007';f.shadowBlur=20;f.shadowOffsetY=8;kotak(f,-w/2,-26,w,52,13,bg);f.shadowColor='#0000';if(tepi){f.strokeStyle=alpha(C.aksen,.7);f.lineWidth=2.5;f.stroke()}f.fillStyle=fg;f.textAlign='center';f.fillText(s,0,2);f.restore()}
+function daftar(f,e,t,a,y){const p=back((t-e.t)/.2)*(1-smooth(e.sampai,e.sampai+.12,t)),n=e.pilihan.length,h=58;if(p<=.01)return;font(f,30,500);const w=Math.max(...e.pilihan.map(s=>f.measureText(s).width))+104;a=clamp(a,14,PW-w-14);
+  const target=e.pilih??0,q=clamp((t-e.t-.18)/Math.max(.1,(e.sampai-e.t)*.5)),pos=n>1?Math.round(lerp(target?0:n-1,target,q)):0;
+  f.save();f.globalAlpha=clamp(p);f.translate(a,y);f.scale(1,lerp(.7,1,p));f.shadowColor='#0008';f.shadowBlur=30;f.shadowOffsetY=12;kotak(f,0,0,w,n*h+16,16,C.bilah);f.shadowColor='#0000';f.strokeStyle=alpha(C.teks,.18);f.lineWidth=2;f.stroke();
+  e.pilihan.forEach((s,i)=>{const yy=8+i*h;if(i===pos)kotak(f,8,yy,w-16,h,10,alpha(C.aksen,.32));f.fillStyle=[C.fungsi,C.string,C.angka][i%3];f.beginPath();f.roundRect(26,yy+20,18,18,5);f.fill();f.fillStyle=i===pos?C.teks:C.redup;f.fillText(s,62,yy+h/2+2)});f.restore()}
+function terminal(x,q){const h=400,y=PH-h*(1-(1-clamp(q/.4))**3);x.fillStyle=C.bilah;x.fillRect(0,y,PW,h);x.fillStyle=alpha(C.teks,.16);x.fillRect(0,y,PW,3);font(x,25,700);x.fillStyle=C.redup;x.fillText('terminal',40,y+46);
+  const s=AK.perintah||'',n=Math.floor(clamp((q-.45)/.75)*s.length);font(x,36,700);x.fillStyle=C.aksen;x.fillText('›',40,y+116);x.fillStyle=C.teks;x.fillText(s.slice(0,n),80,y+116);if(q<1.35)x.fillRect(84+n*21.6,y+94,16,42);
+  (AK.hasil||[]).forEach((r,i)=>{const p=smooth(1.35+i*.25,1.5+i*.25,q);x.globalAlpha=p;x.fillStyle=C.angka;x.fillText(r,40+(1-p)*20,y+180+i*56);x.globalAlpha=1})}
+
+/* ---------- WebGL2 ---------- */
+const cv=document.getElementById('c'),out=cv.getContext('2d'),gc=document.createElement('canvas');gc.width=W;gc.height=H;
+const gl=gc.getContext('webgl2',{antialias:false,alpha:false});if(!gl||!gl.getExtension('EXT_color_buffer_float'))throw Error('Butuh WebGL2 dengan render float');
+function prog(v,f){const p=gl.createProgram();for(const[t,s]of[[gl.VERTEX_SHADER,v],[gl.FRAGMENT_SHADER,f]]){const o=gl.createShader(t);gl.shaderSource(o,'#version 300 es\nprecision highp float;\n'+s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(o));gl.attachShader(p,o)}
+  gl.linkProgram(p);const u={};for(let i=0,n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);i<n;i++){const a=gl.getActiveUniform(p,i).name.replace('[0]','');u[a]=gl.getUniformLocation(p,a)}return{p,u}}
+const LAYAR='out vec2 uv;void main(){uv=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(uv*2.-1.,0.,1.);}';
+const ACAK='float h1(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}';
+const pLatar=prog(LAYAR,ACAK+`in vec2 uv;out vec4 o;uniform vec3 a,b,c,d;uniform vec2 geser;uniform float t,terang;
+float noda(vec2 p,vec2 q,float r){float k=length(p-q)/r;return exp(-k*k*2.2);}
+void main(){vec2 p=(uv-.5)*vec2(1.,1.7778)+geser;vec3 k=mix(a,b,smoothstep(-.9,.9,p.y+p.x*.35));
+ k=mix(k,c,.55*noda(p,vec2(-.42+.08*sin(t*.31),.52+.06*cos(t*.27)),.62));k=mix(k,d,.5*noda(p,vec2(.5+.07*cos(t*.23),-.5+.08*sin(t*.35)),.55));
+ for(int l=0;l<2;l++){float s=l==0?3.:5.;vec2 q=p*s+vec2(t*.05*float(l+1),t*.09),g=floor(q);float n=h1(g+float(l)*17.);if(n>.72){vec2 z=fract(q)-.5-.22*vec2(h1(g+3.)-.5,h1(g+7.)-.5);float r=.09+.16*h1(g+11.);k+=mix(c,d,h1(g+5.))*(1.-smoothstep(r*.78,r,length(z)))*(.05+.05*sin(t+n*40.))*(1.-terang*.5);}}
+ o=vec4(k,1.);}`);
+const pPanel=prog(`out vec2 uv;out vec3 w;uniform mat4 VP;uniform vec2 jit;uniform float z;const float N=48.;
+void main(){int s=gl_VertexID/6,k=gl_VertexID%6;vec2 q=vec2(float((k==1||k==2||k==4)?1:0),float((k==2||k==4||k==5)?1:0));uv=vec2((float(s)+q.x)/N,q.y);
+ float a=(uv.x-.5)*${PW}./${LENGKUNG}.,R=${LENGKUNG}.-z;w=vec3(R*sin(a),(.5-uv.y)*${PH}.,${LENGKUNG}.-R*cos(a));gl_Position=VP*vec4(w,1.);gl_Position.xy+=jit*gl_Position.w;}`,
+`in vec2 uv;in vec3 w;out vec4 o;uniform sampler2D s;uniform vec3 eye,cahaya;uniform float fokus,kilap;
+void main(){float d=length(w-eye),b=clamp(abs(d-fokus)/fokus-.05,0.,.7)*34.;vec4 c;
+ if(b<.6)c=texture(s,uv);else{c=vec4(0.);float l=log2(max(1.,b*.55));for(int i=0;i<16;i++){float r=sqrt((float(i)+.5)/16.)*b,a=float(i)*2.39996;c+=textureLod(s,uv+vec2(cos(a),sin(a))*r/vec2(${PW*K},${PH*K}),l);}c/=16.;}
+ float a=(uv.x-.5)*${PW}./${LENGKUNG}.;vec3 n=vec3(-sin(a),0.,cos(a)),v=normalize(eye-w),r=reflect(-v,n);
+ float k=pow(max(0.,1.-abs(r.x*.8+r.y*.6-.32)*2.4),3.)*kilap;c.rgb+=cahaya*k*c.a;o=c;}`);
+const pSalin=prog(LAYAR,'in vec2 uv;out vec4 o;uniform sampler2D s;uniform float k;void main(){o=texture(s,uv)*k;}');
+const pTerang=prog(LAYAR,'in vec2 uv;out vec4 o;uniform sampler2D s;void main(){vec3 c=texture(s,uv).rgb;float m=max(c.r,max(c.g,c.b));o=vec4(c*smoothstep(.62,1.,m),1.);}');
+const pKabur=prog(LAYAR,'in vec2 uv;out vec4 o;uniform sampler2D s;uniform vec2 d;void main(){vec3 c=vec3(0.);float n=0.;for(int i=-8;i<=8;i++){float w=exp(-float(i*i)/26.);c+=texture(s,uv+d*float(i)).rgb*w;n+=w;}o=vec4(c/n,1.);}');
+const pAkhir=prog(LAYAR,ACAK+'in vec2 uv;out vec4 o;uniform sampler2D s,m1,m2;uniform float mekar,vin,t,gelap;void main(){vec3 c=texture(s,uv).rgb+(texture(m1,uv).rgb*.75+texture(m2,uv).rgb)*mekar;vec2 p=uv-.5;c*=1.-vin*smoothstep(.25,.95,length(p*vec2(.95,1.2)));c+=(h1(uv*vec2(1080.,1920.)+fract(t)*91.)-.5)*.012;o=vec4(c*gelap,1.);}');
+const vao=gl.createVertexArray();gl.bindVertexArray(vao);
+function tekstur(w,h,fl,mip){const x=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,x);gl.texStorage2D(gl.TEXTURE_2D,mip?Math.floor(Math.log2(Math.max(w,h)))+1:1,fl?gl.RGBA16F:gl.RGBA8,w,h);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,mip?gl.LINEAR_MIPMAP_LINEAR:gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);return x}
+const target=(w,h,fl)=>{const x=tekstur(w,h,fl),f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,x,0);return{x,f,w,h}};
+const TX=[tekstur(PW*K,PH*K,0,1),tekstur(PW*K,PH*K,0,1)],aniso=gl.getExtension('EXT_texture_filter_anisotropic');if(aniso)for(const x of TX){gl.bindTexture(gl.TEXTURE_2D,x);gl.texParameterf(gl.TEXTURE_2D,aniso.TEXTURE_MAX_ANISOTROPY_EXT,8)}
+const F0=target(W,H,0),FA=target(W,H,1),M1=target(W/4,H/4,1),M1b=target(W/4,H/4,1),M2=target(W/10,H/10,1),M2b=target(W/10,H/10,1);
+const ke=f=>{gl.bindFramebuffer(gl.FRAMEBUFFER,f?f.f:null);gl.viewport(0,0,f?f.w:W,f?f.h:H)},ikat=(n,x)=>{gl.activeTexture(gl.TEXTURE0+n);gl.bindTexture(gl.TEXTURE_2D,x)},penuh=()=>gl.drawArrays(gl.TRIANGLES,0,3);
+const sub=(a,b)=>a.map((v,i)=>v-b[i]),dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],norm=a=>{const l=Math.hypot(...a)||1;return a.map(v=>v/l)};
+function matriks(c){const z=norm(sub(c.eye,c.at)),x0=norm(cross([0,1,0],z)),y0=cross(z,x0),s=Math.sin(c.roll),k=Math.cos(c.roll),x=x0.map((v,i)=>v*k+y0[i]*s),y=y0.map((v,i)=>v*k-x0[i]*s),f=1/Math.tan(rad(FOV/2)),n=20,j=20000,A=(j+n)/(n-j),Bz=2*j*n/(n-j),e=c.eye,tz=-dot(z,e);
+  const fx=f*H/W;return new Float32Array([x[0]*fx,y[0]*f,z[0]*A,-z[0],x[1]*fx,y[1]*f,z[1]*A,-z[1],x[2]*fx,y[2]*f,z[2]*A,-z[2],-dot(x,e)*fx,-dot(y,e)*f,tz*A+Bz,-tz])}
+const warna3=C.latar.map(rgb),halton=(i,b)=>{let f=1,r=0;while(i){f/=b;r+=f*(i%b);i=Math.floor(i/b)}return r};
+function dunia(t){gambarPanel(t);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);gl.activeTexture(gl.TEXTURE0);
+  [L0,L1].forEach((l,i)=>{gl.bindTexture(gl.TEXTURE_2D,TX[i]);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,gl.RGBA,gl.UNSIGNED_BYTE,l.canvas);gl.generateMipmap(gl.TEXTURE_2D)});
+  ke(FA);gl.disable(gl.BLEND);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);const N=RENDER?10:4;
+  for(let i=0;i<N;i++){const c=kameraDi(clamp(t+((i+.5)/N-.5)*.016,0,TOTAL)),VP=matriks(c);ke(F0);gl.disable(gl.BLEND);let u=pLatar.u;gl.useProgram(pLatar.p);['a','b','c','d'].forEach((n,j)=>gl.uniform3fv(u[n],warna3[j]));gl.uniform2f(u.geser,-c.yaw*.55-c.at[0]*.0002,-c.at[1]*.00022);gl.uniform1f(u.t,t);gl.uniform1f(u.terang,C.terang||0);penuh();
+    gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);u=pPanel.u;gl.useProgram(pPanel.p);gl.uniformMatrix4fv(u.VP,false,VP);gl.uniform2f(u.jit,(halton(i+1,2)-.5)*2/W,(halton(i+1,3)-.5)*2/H);gl.uniform3fv(u.eye,c.eye);gl.uniform3fv(u.cahaya,warna3[2]);gl.uniform1f(u.fokus,c.D);gl.uniform1i(u.s,0);
+    [0,1].forEach(j=>{ikat(0,TX[j]);gl.uniform1f(u.z,j?46:0);gl.uniform1f(u.kilap,j?0:C.terang?.05:.09);gl.drawArrays(gl.TRIANGLES,0,288)});
+    ke(FA);gl.blendFunc(gl.ONE,gl.ONE);gl.useProgram(pSalin.p);ikat(0,F0.x);gl.uniform1i(pSalin.u.s,0);gl.uniform1f(pSalin.u.k,1/N);penuh()}
+  gl.disable(gl.BLEND);
+  if(C.mekar){ke(M1);gl.useProgram(pTerang.p);ikat(0,FA.x);penuh();const kabur=(a,b,r)=>{gl.useProgram(pKabur.p);ke(b);ikat(0,a.x);gl.uniform2f(pKabur.u.d,r/a.w,0);penuh();ke(a);ikat(0,b.x);gl.uniform2f(pKabur.u.d,0,r/a.h);penuh()};kabur(M1,M1b,1);ke(M2);gl.useProgram(pSalin.p);gl.uniform1f(pSalin.u.k,1);ikat(0,M1.x);penuh();kabur(M2,M2b,1.3)}
+  ke(null);const u=pAkhir.u;gl.useProgram(pAkhir.p);ikat(0,FA.x);ikat(1,M1.x);ikat(2,M2.x);gl.uniform1i(u.s,0);gl.uniform1i(u.m1,1);gl.uniform1i(u.m2,2);gl.uniform1f(u.mekar,C.mekar);gl.uniform1f(u.vin,C.terang?.2:.55);gl.uniform1f(u.t,t);gl.uniform1f(u.gelap,1);penuh()}
+
+/* ---------- lirik biasa di bawah ---------- */
+function teksLirik(x,t){let i=-1;B.forEach((b,n)=>{if(b.kata.length&&t>=b.kata[0]-.12)i=n});if(i<0||(AK&&t>AK.t+.1))return;
+  const b=B[i],n=B.slice(i+1).find(q=>q.kata.length),habis=Math.min(b.selesai+1.1,n?n.kata[0]-.12:1e9),p=smooth(b.kata[0]-.12,b.kata[0]+.08,t)*(1-smooth(habis-.12,habis,t));if(p<=0)return;
+  x.save();x.font=`800 62px ${SANS}`;x.textAlign='left';const sp=17,L=[[]];let w=0;b.lirik.forEach((s,j)=>{const q=x.measureText(s).width;if(w+q>880&&L.at(-1).length){L.push([]);w=0}L.at(-1).push([s,q,b.kata[j]]);w+=q+sp});
+  x.shadowColor=C.terang?'#fff8':'#0009';x.shadowBlur=18;L.forEach((l,k)=>{let a=(W-l.reduce((m,q)=>m+q[1]+sp,-sp))/2;const y=1430+k*80;for(const[s,q,m]of l){const on=smooth(m-.03,m+.1,t),d=(1-back((t-m)/.28))*(t>m?10:0);x.globalAlpha=p*lerp(.34,1,on);x.fillStyle=C.teks;x.fillText(s,a,y+d);a+=q+sp}});x.restore()}
+
+/* ---------- render(t): deterministik ---------- */
+function render(t){t=clamp(t,0,TOTAL-1e-4);dunia(t);out.drawImage(gc,0,0);const x=out;x.textBaseline='middle';if(CONFIG.teks!==false)teksLirik(x,t);
+  if(AK&&CONFIG.judul){const q=t-AK.t-(AK.lebar??2.1+.25*((AK.hasil?.length||1)-1)),p=smooth(.25,.75,q);if(p>0){x.save();x.globalAlpha=p;x.textAlign='center';x.fillStyle=C.teks;let s=84;do x.font=`800 ${s}px ${SANS}`;while(x.measureText(CONFIG.judul).width>920&&(s-=4)>30);x.fillText(CONFIG.judul,W/2,176+(1-p)*30);x.font=`600 36px ${SANS}`;x.globalAlpha=p*.8;x.fillText(CONFIG.penyanyi||'',W/2,252+(1-p)*30);x.restore()}}
+  if(CONFIG.brand){x.font=`800 32px ${SANS}`;x.textAlign='center';x.fillStyle=alpha(C.teks,.75);x.fillText(CONFIG.brand,W/2,H-96)}
+  const g=Math.max(1-smooth(0,.3,t),smooth(TOTAL-.5,TOTAL-.04,t));if(g>0){x.fillStyle=`rgba(0,0,0,${g})`;x.fillRect(0,0,W,H)}}
+window.__duration=TOTAL;window.__seek=render;window.__masalah=masalah;
+let playing=!Q.has('t')&&!RENDER,T=+Q.get('t')||0,last=null;
+const audio=CONFIG.audio&&!RENDER?new Audio(CONFIG.audio):null,$=i=>document.getElementById(i),scrub=$('scrub');scrub.max=TOTAL;
+if(Q.has('debug')){$('ui').style.display='flex';masalah.forEach(m=>console.warn(m))}
+function toggle(){if(T>=TOTAL)T=0;playing=!playing;if(audio){audio.currentTime=T;playing?audio.play():audio.pause()}}
+function tick(ts){if(playing){if(audio&&!audio.paused)T=audio.currentTime;else if(last!=null)T+=Math.min(.1,(ts-last)/1000);if(T>=TOTAL){if(Q.has('loop'))T=0;else{T=TOTAL;playing=false;if(audio)audio.pause()}}}
+  last=ts;render(T);scrub.value=T;$('tt').textContent=T.toFixed(2)+' / '+TOTAL.toFixed(2);$('pp').textContent=playing?'❚❚':'▶';requestAnimationFrame(tick)}
+Promise.race([Promise.all([`500 42px 'JetBrains Mono'`,`700 42px 'JetBrains Mono'`,`italic 500 42px 'JetBrains Mono'`,`800 60px 'Plus Jakarta Sans'`,`600 36px 'Plus Jakarta Sans'`].map(f=>document.fonts.load(f))).catch(()=>{}),new Promise(r=>setTimeout(r,4000))]).then(()=>{
+  if(RENDER)render(T);else{if(audio)playing=false;requestAnimationFrame(tick);cv.onclick=toggle;$('pp').onclick=toggle;addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();toggle()}});scrub.oninput=()=>{T=+scrub.value;playing=false;if(audio)audio.pause()}}window.__ready=true});
+</script>
+</body>
+</html>

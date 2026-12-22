@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cerita Siluet</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+SC:wght@500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+  html,body{margin:0;height:100%;background:#000;overflow:hidden}
+  #wrap{position:fixed;inset:0}
+  #stage{width:1080px;height:1920px;position:absolute;left:50%;top:50%;overflow:hidden;background:#000;transform-origin:center}
+  #scenes{position:absolute;inset:0;z-index:0}
+  .scene{position:absolute;left:0;top:0;width:1080px;height:1320px;visibility:hidden;overflow:hidden}
+  #vignette{z-index:1} #caps{position:absolute;inset:0;z-index:2;pointer-events:none} #header,#brand{z-index:2} #fader{z-index:3}
+  .layer{position:absolute;inset:0;will-change:transform}
+  .layer svg{width:100%;height:100%;display:block;overflow:visible}
+  #vignette{position:absolute;inset:0;pointer-events:none;
+    background:radial-gradient(ellipse 85% 60% at 50% 38%,transparent 55%,rgba(0,0,0,.55) 100%),
+               linear-gradient(to bottom,transparent 1180px,#000 1330px)}
+  #header{position:absolute;top:58px;left:0;right:0;text-align:center;
+    font:600 27px/1 'Cormorant SC',Georgia,serif;letter-spacing:.38em;text-transform:uppercase;
+    color:var(--head,rgba(255,214,160,.6));opacity:0;display:flex;align-items:center;justify-content:center;gap:26px}
+  #header::before,#header::after{content:"";width:70px;height:1px;background:currentColor;opacity:.6}
+  .cap{position:absolute;top:1510px;left:90px;right:90px;text-align:center;
+    font:600 50px/1.32 'Plus Jakarta Sans',system-ui,sans-serif;color:#fff;opacity:0;letter-spacing:-.005em;
+    text-shadow:0 2px 18px rgba(0,0,0,.6)}
+  .cap span{display:inline-block;white-space:pre}
+  #brand{position:absolute;right:46px;bottom:44px;font:700 30px 'Plus Jakarta Sans',sans-serif;color:rgba(255,255,255,.85)}
+  #fader{position:absolute;inset:0;background:#000;pointer-events:none}
+  #ui{position:fixed;left:12px;right:12px;bottom:12px;display:none;gap:10px;align-items:center;
+    font:13px system-ui;color:#ccc;background:rgba(20,20,20,.8);padding:8px 12px;border-radius:10px;z-index:9}
+  #ui input{flex:1}
+</style>
+</head>
+<body>
+<div id="wrap"><div id="stage">
+  <div id="scenes"></div>
+  <div id="vignette"></div>
+  <div id="header"></div>
+  <div id="caps"></div>
+  <div id="brand"></div>
+  <div id="fader"></div>
+</div></div>
+<div id="ui"><button id="pp">▶</button><input id="scrub" type="range" min="0" step="0.01"><span id="tt">0.00</span></div>
+
+<script>
+/* =====================================================================
+   CONFIG — CUKUP EDIT BAGIAN INI UNTUK CERITA BARU
+   Koordinat adegan: lebar 1080, tinggi 1320 (area langit+tanah).
+   GROUND (garis tanah) default = 1250. Area hitam di bawahnya = tempat subtitle.
+   depth: 0 = paling jauh (warna kabut), 1 = paling dekat (hitam pekat).
+   ===================================================================== */
+const CONFIG = {
+  header: "Pulang · Bagian 1 dari 3",
+  brand: "",                 // watermark kanan bawah; kosongkan bila tidak perlu
+  tone: "senja",             // senja | fajar | malam | hutan  (bisa ditimpa per adegan)
+  transition: 1.0,           // durasi crossfade antar adegan (detik)
+  intro: 0.8, outro: 1.4,    // fade dari hitam / ke hitam
+  audio: "",                 // path voice-over/musik opsional, mis. "vo.mp3"
+
+  scenes: [
+    { dur: 5.4, sun: [560, 600], cam: { zoom: [1.0, 1.07], pan: [0, -18] },
+      layers: [
+        { depth: .12, items: [ {type:"hills", amp:70, seed:3},
+                               {type:"hut", x:170, s:.26, lit:true}, {type:"hut", x:880, s:.2, lit:true} ] },
+        { depth: .45, items: [ {type:"bamboo", x:300, h:640, n:5, seed:4},
+                               {type:"tree", x:990, h:880, seed:9} ] },
+        { depth: .85, items: [ {type:"house", x:600, s:1.12} ] },
+        { depth: 1,   items: [ {type:"palm", x:80, h:1180, lean:230, seed:2},
+                               {type:"bamboo", x:1060, h:520, n:3, seed:11},
+                               {type:"ground"}, {type:"dust", n:22, seed:5} ] }
+      ] },
+    { dur: 5.2, sun: [620, 640], cam: { zoom: [1.05, 1.0], pan: [24, -10] },
+      layers: [
+        { depth: .12, items: [ {type:"hills", amp:55, seed:7},
+                               {type:"hut", x:230, s:.22, lit:true}, {type:"hut", x:720, s:.18, lit:true} ] },
+        { depth: .5,  items: [ {type:"bamboo", x:170, h:760, n:6, seed:21},
+                               {type:"bamboo", x:930, h:620, n:5, seed:22} ] },
+        { depth: .95, items: [ {type:"walker", x0:280, x1:500, s:1.6} ] },
+        { depth: 1,   items: [ {type:"palm", x:760, h:1500, lean:-70, crown:false},
+                               {type:"ground"}, {type:"dust", n:16, seed:8} ] }
+      ] },
+    { dur: 4.6, sun: [500, 620], cam: { zoom: [1.0, 1.06], pan: [-10, 0] },
+      layers: [
+        { depth: .12, items: [ {type:"hills", amp:60, seed:12}, {type:"hut", x:160, s:.2, lit:true} ] },
+        { depth: .55, items: [ {type:"bamboo", x:560, h:700, n:6, seed:31} ] },
+        { depth: .92, items: [ {type:"house", x:1010, s:1.6}, {type:"walker", x0:340, x1:540, s:1.6} ] },
+        { depth: 1,   items: [ {type:"palm", x:250, h:1500, lean:-40, crown:false},
+                               {type:"ground"}, {type:"dust", n:14, seed:13} ] }
+      ] }
+  ],
+
+  // t & d (detik) opsional — bila dikosongkan, waktunya dibagi otomatis menurut jumlah kata.
+  captions: [
+    { text: "Sore itu, angin membawa bau padi" },
+    { text: "dari sawah di belakang rumah Nenek." },
+    { text: "Dara baru turun dari bus terakhir," },
+    { text: "menyusuri jalan setapak di antara bambu." },
+    { text: "Jendela rumah panggung sudah menyala," },
+    { text: "seolah sudah lama menunggunya." }
+  ]
+};
+
+/* =====================================================================
+   ENGINE — tidak perlu diubah untuk cerita baru
+   ===================================================================== */
+const W = 1080, H = 1320, GROUND = 1250;
+const TONES = {
+  senja: { sky:['#1e0a03','#6e2a0a','#c35a16','#f19c42','#ffdca0'], sun:'#fff3d6', haze:'#8c4516', near:'#050302', glow:'#ffcf7a', head:'rgba(255,214,160,.6)' },
+  fajar: { sky:['#160c28','#43204e','#9c4868','#ee8a72','#ffdcbc'], sun:'#fff6ec', haze:'#7c3d5c', near:'#060309', glow:'#ffd9a0', head:'rgba(255,210,200,.6)' },
+  malam: { sky:['#01030a','#06122c','#10295a','#2b5590','#bcd6ff'], sun:'#f4f8ff', haze:'#1c3864', near:'#010207', glow:'#ffd27a', head:'rgba(190,215,255,.6)' },
+  hutan: { sky:['#020c08','#0b2b20','#1d553c','#5c9762','#e4f2c2'], sun:'#fbffe8', haze:'#2a573c', near:'#010503', glow:'#ffe08a', head:'rgba(215,240,190,.6)' }
+};
+
+const clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v));
+const lerp=(a,b,t)=>a+(b-a)*t;
+const smooth=(a,b,t)=>{const x=clamp((t-a)/(b-a));return x*x*(3-2*x)};
+const ease=t=>-(Math.cos(Math.PI*t)-1)/2;
+const n1=v=>v.toFixed(1);
+function rng(seed){let a=(seed*2654435761)>>>0||1;return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function hex(c){c=c.replace('#','');return[0,2,4].map(i=>parseInt(c.substr(i,2),16))}
+function mix(a,b,k){const A=hex(a),B=hex(b);return'#'+A.map((v,i)=>Math.round(lerp(v,B[i],k)).toString(16).padStart(2,'0')).join('')}
+let UID=0;
+
+/* ---------- aset siluet (semua prosedural, mengembalikan string SVG) ---------- */
+const ASSETS = {
+  palm(o,c){
+    const r=rng(o.seed||1), x=o.x, y=o.y??GROUND, h=o.h||900, lean=o.lean??120, k=h/900;
+    const B=t=>[ (1-t)**2*x+2*(1-t)*t*(x+lean*.1)+t*t*(x+lean), (1-t)**2*y+2*(1-t)*t*(y-h*.5)+t*t*(y-h) ];
+    const L=[],R=[];
+    for(let i=0;i<=24;i++){const t=i/24,p=B(t),q=B(Math.min(1,t+.01)),p0=B(Math.max(0,t-.01));
+      let dx=q[0]-p0[0],dy=q[1]-p0[1],m=Math.hypot(dx,dy)||1;const nx=-dy/m,ny=dx/m,w=lerp(17,8,t)*k;
+      L.push([p[0]+nx*w,p[1]+ny*w]);R.unshift([p[0]-nx*w,p[1]-ny*w]);}
+    let s=`<path fill="${c}" d="M${[...L,...R].map(p=>n1(p[0])+' '+n1(p[1])).join('L')}Z"/>`;
+    if(o.crown===false) return s;
+    const [cx,cy]=B(1), n=o.fronds||12; let d='';
+    for(let f=0;f<n;f++){
+      const ang=(lerp(165,375,f/(n-1))+(r()-.5)*14)*Math.PI/180, len=h*.34*(.8+.4*r()), droop=.35+.35*r();
+      const P=u=>[cx+Math.cos(ang)*u*len, cy+Math.sin(ang)*u*len+u*u*len*droop];
+      d+=`M${n1(cx)} ${n1(cy)}`; for(let u=.1;u<=1.001;u+=.1){const p=P(u);d+=`L${n1(p[0])} ${n1(p[1])}`}
+      for(let u=.06;u<=.98;u+=.045){const p=P(u),q=P(u+.02),tx=q[0]-p[0],ty=q[1]-p[1],m=Math.hypot(tx,ty)||1;
+        const ll=len*.3*(1-u*.65)*(.85+.3*r());
+        for(const sd of[-1,1]){const a=Math.atan2(ty,tx)+sd*(1.0+r()*.2)+.35;
+          const tip=[p[0]+Math.cos(a)*ll,p[1]+Math.sin(a)*ll+ll*.35];
+          d+=`M${n1(p[0]-tx/m*3*k)} ${n1(p[1]-ty/m*3*k)}L${n1(tip[0])} ${n1(tip[1])}L${n1(p[0]+tx/m*3*k)} ${n1(p[1]+ty/m*3*k)}Z`;}}
+    }
+    s+=`<g data-sway="1.4,.55,${n1(r()*6)},${n1(cx)},${n1(cy)}"><path fill="${c}" stroke="${c}" stroke-width="${n1(3*k)}" d="${d}"/></g>`;
+    return s;
+  },
+  bamboo(o,c){
+    const r=rng(o.seed||1), x=o.x, y=o.y??GROUND, h=o.h||650, n=o.n||5, spread=o.spread||110; let s='';
+    for(let i=0;i<n;i++){
+      const bx=x+(r()-.5)*spread, hh=h*(.7+.4*r()), lean=(r()-.5)*hh*.35, w=6+r()*4, tx=bx+lean, ty=y-hh;
+      let g=`<path fill="none" stroke="${c}" stroke-width="${n1(w)}" stroke-linecap="round" d="M${n1(bx)} ${y}Q${n1(bx+lean*.2)} ${n1(y-hh*.5)} ${n1(tx)} ${n1(ty)}"/>`;
+      const P=t=>[(1-t)**2*bx+2*(1-t)*t*(bx+lean*.2)+t*t*tx,(1-t)**2*y+2*(1-t)*t*(y-hh*.5)+t*t*ty];
+      for(let t=.1;t<.95;t+=.09){const p=P(t);g+=`<rect fill="${c}" x="${n1(p[0]-w*.9)}" y="${n1(p[1]-1.5)}" width="${n1(w*1.8)}" height="3"/>`}
+      for(let t=.42;t<=1.001;t+=.1+r()*.06){const p=P(t), m=3+Math.floor(r()*4);
+        for(let j=0;j<m;j++){const L=55+r()*65, wd=7+r()*6, side=r()<.5?-1:1, a=side>0?lerp(-25,70,r()):lerp(110,205,r());
+          g+=`<path fill="${c}" transform="translate(${n1(p[0])} ${n1(p[1])}) rotate(${n1(a)})" d="M0 0Q${n1(L*.4)} ${n1(-wd)} ${n1(L)} 0Q${n1(L*.4)} ${n1(wd)} 0 0Z"/>`;}}
+      s+=`<g data-sway="${n1(.5+r()*.6)},${n1(.4+r()*.3)},${n1(r()*6)},${n1(bx)},${y}">${g}</g>`;
+    }
+    return s;
+  },
+  tree(o,c){
+    const r=rng(o.seed||1), x=o.x, y=o.y??GROUND, h=o.h||700, k=h/700;
+    let s=`<path fill="${c}" d="M${x-14*k} ${y}L${x-6*k} ${y-h*.6}L${x+6*k} ${y-h*.6}L${x+14*k} ${y}Z"/>`, g='';
+    for(let i=0;i<38;i++){const a=r()*Math.PI*2, d=r()*h*.16;
+      g+=`<circle fill="${c}" cx="${n1(x+Math.cos(a)*d*1.2)}" cy="${n1(y-h*.72+Math.sin(a)*d*.8)}" r="${n1(h*(.03+r()*.045))}"/>`}
+    for(let i=0;i<5;i++){const yy=y-h*(.35+i*.08), len=h*(.12+r()*.1)*(i%2?1:-1);
+      g+=`<path stroke="${c}" stroke-width="${n1(5*k)}" fill="none" d="M${x} ${n1(yy)}Q${n1(x+len*.6)} ${n1(yy-20*k)} ${n1(x+len)} ${n1(yy-50*k)}"/>`}
+    return s+`<g data-sway=".5,.35,${n1(r()*6)},${x},${n1(y-h*.6)}">${g}</g>`;
+  },
+  house(o,c,T,u){
+    const x=o.x, y=o.y??GROUND, s=o.s||1, Wd=300*s, bh=150*s, st=85*s, rh=140*s, ov=30*s;
+    const fl=y-st, top=fl-bh, apex=top-rh, l=x-Wd/2, rr=x+Wd/2; let g='';
+    for(let i=0;i<6;i++){const sx=lerp(l+8*s,rr-8*s,i/5);g+=`<rect fill="${c}" x="${n1(sx-4.5*s)}" y="${n1(fl)}" width="${n1(9*s)}" height="${n1(st)}"/>`}
+    g+=`<rect fill="${c}" x="${n1(l-24*s)}" y="${n1(fl-6*s)}" width="${n1(Wd+48*s)}" height="${n1(12*s)}"/>`;
+    g+=`<rect fill="${c}" x="${n1(l)}" y="${n1(top)}" width="${n1(Wd)}" height="${n1(bh)}"/>`;
+    const eL=[l-ov,top+12*s], eR=[rr+ov,top+12*s];
+    g+=`<path fill="${c}" d="M${n1(eL[0])} ${n1(eL[1])}L${x} ${n1(apex)}L${n1(eR[0])} ${n1(eR[1])}Z"/>`;
+    const ext=(e)=>{const dx=x-e[0],dy=apex-e[1],m=Math.hypot(dx,dy);return[x+dx/m*55*s,apex+dy/m*55*s]};
+    const a1=ext(eL),a2=ext(eR);
+    g+=`<path stroke="${c}" stroke-width="${n1(9*s)}" stroke-linecap="round" d="M${x} ${n1(apex)}L${n1(a1[0])} ${n1(a1[1])}M${x} ${n1(apex)}L${n1(a2[0])} ${n1(a2[1])}"/>`;
+    // tangga + pagar
+    g+=`<path stroke="${c}" stroke-width="${n1(5*s)}" fill="none" d="M${n1(rr+14*s)} ${n1(fl)}L${n1(rr+72*s)} ${y}M${n1(rr+28*s)} ${n1(fl)}L${n1(rr+86*s)} ${y}`;
+    for(let i=1;i<6;i++){const t=i/6;g+=`M${n1(lerp(rr+14*s,rr+72*s,t))} ${n1(lerp(fl,y,t))}l${n1(14*s)} 0`}
+    g+=`M${n1(rr+4*s)} ${n1(fl-40*s)}l${n1(22*s)} 0`;for(let i=0;i<3;i++)g+=`M${n1(rr+6*s+i*9*s)} ${n1(fl-40*s)}l0 ${n1(34*s)}`;
+    g+=`"/>`;
+    if(o.glow!==false){
+      for(const wx of[x-55*s,x+55*s]){const ww=50*s,wh=60*s,wy=top+42*s;
+        g+=`<rect data-flicker="${n1(wx)}" fill="${T.glow}" opacity=".55" filter="url(#gl${u})" x="${n1(wx-ww/2-10*s)}" y="${n1(wy-10*s)}" width="${n1(ww+20*s)}" height="${n1(wh+20*s)}"/>`;
+        g+=`<rect fill="${T.glow}" x="${n1(wx-ww/2)}" y="${n1(wy)}" width="${n1(ww)}" height="${n1(wh)}"/>`;
+        g+=`<path stroke="${c}" stroke-width="${n1(5*s)}" d="M${n1(wx)} ${n1(wy)}l0 ${n1(wh)}M${n1(wx-ww/2)} ${n1(wy+wh/2)}l${n1(ww)} 0"/>`;}
+    }
+    return g;
+  },
+  hut(o,c,T){
+    const x=o.x, y=o.y??GROUND-4, s=o.s||.3, Wd=200*s, st=60*s, bh=110*s, rh=95*s, top=y-st-bh;
+    let g=`<rect fill="${c}" x="${n1(x-Wd/2)}" y="${n1(top)}" width="${n1(Wd)}" height="${n1(bh+st*.2)}"/>`;
+    g+=`<path fill="${c}" d="M${n1(x-Wd/2-18*s)} ${n1(top+8*s)}L${x} ${n1(top-rh)}L${n1(x+Wd/2+18*s)} ${n1(top+8*s)}Z"/>`;
+    for(const sx of[x-Wd/2+6*s,x,x+Wd/2-6*s])g+=`<rect fill="${c}" x="${n1(sx-4*s)}" y="${n1(y-st)}" width="${n1(8*s)}" height="${n1(st)}"/>`;
+    if(o.lit)g+=`<rect fill="${T.glow}" x="${n1(x-12*s)}" y="${n1(top+30*s)}" width="${n1(26*s)}" height="${n1(30*s)}"/>`;
+    return g;
+  },
+  hills(o,c){
+    const r=rng(o.seed||1), y=o.y??GROUND, amp=o.amp||60, ph=[r()*6,r()*6,r()*6]; let d=`M-200 ${y+20}`;
+    for(let x=-200;x<=1280;x+=20){const v=Math.sin(x/170+ph[0])*.5+Math.sin(x/90+ph[1])*.3+Math.sin(x/41+ph[2])*.12;d+=`L${x} ${n1(y-amp*(.9+v))}`}
+    return `<path fill="${c}" d="${d}L1280 ${y+20}Z"/>`;
+  },
+  ground(o,c){
+    const r=rng(o.seed||3), y=o.y??GROUND; let d=`M-200 ${H+400}L-200 ${y}`;
+    for(let x=-200;x<=1280;x+=7){d+=`L${x} ${n1(y-(r()<.35?6+r()*16:r()*3))}`}
+    return `<path fill="${c}" d="${d}L1280 ${y}L1280 ${H+400}Z"/>`;
+  },
+  walker(o,c){
+    // siluet anak berjalan ke kanan (balik arah: x1 < x0), dengan ransel. Pivot di kaki.
+    const s=o.s||1, dir=(o.x1??o.x0)>=o.x0?1:-1;
+    const leg=cl=>`<g class="${cl}" ><rect fill="${c}" x="-7" y="0" width="14" height="96" rx="6"/><rect fill="${c}" x="-6" y="88" width="24" height="10" rx="4"/></g>`;
+    const arm=cl=>`<g class="${cl}"><rect fill="${c}" x="-5" y="0" width="10" height="70" rx="5"/></g>`;
+    return `<g data-walk="${o.x0},${o.x1??o.x0},${o.y??GROUND},${s},${dir},${o.speed||.95}">
+      <g class="bob">
+        <g transform="translate(0 -${96})">${leg('lb')}</g>
+        ${arm('ab')}
+        <path fill="${c}" d="M-17 -90L17 -90L13 -162Q0 -172 -13 -162Z"/>
+        <rect fill="${c}" x="-40" y="-168" width="30" height="66" rx="10"/>
+        <rect fill="${c}" x="-5" y="-180" width="10" height="16"/>
+        <circle fill="${c}" cx="3" cy="-196" r="21"/>
+        <path fill="${c}" d="M-12 -206Q-34 -200 -30 -170Q-22 -186 -10 -190Z"/>
+        <path fill="${c}" d="M-18 -208Q3 -230 26 -206L36 -203L22 -200Z"/>
+        <g transform="translate(0 -${96})">${leg('lf')}</g>
+        ${arm('af')}
+      </g></g>`;
+  },
+  dust(o,c,T){
+    const r=rng(o.seed||1); let g='';
+    for(let i=0;i<(o.n||20);i++)g+=`<circle data-dust="${n1(r()*W)},${n1(300+r()*900)},${n1(.4+r()*.8)},${n1(r()*6)}" r="${n1(1.5+r()*2.5)}" fill="${T.glow}" opacity="0"/>`;
+    return g;
+  }
+};
+
+/* ---------- build ---------- */
+const $=s=>document.querySelector(s);
+const stage=$('#stage'), scenesEl=$('#scenes'), capsEl=$('#caps');
+const S=[]; let t0=0;
+CONFIG.scenes.forEach((sc,i)=>{
+  const T=TONES[sc.tone||CONFIG.tone]||TONES.senja, [sx,sy]=sc.sun||[540,600];
+  const el=document.createElement('div'); el.className='scene'; el.style.zIndex=i;
+  const u=++UID;
+  const sky=`<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><defs>
+    <radialGradient id="sk${u}" gradientUnits="userSpaceOnUse" cx="${sx}" cy="${sy}" r="1250">
+      <stop offset="0" stop-color="${T.sky[4]}"/><stop offset=".16" stop-color="${T.sky[3]}"/>
+      <stop offset=".38" stop-color="${T.sky[2]}"/><stop offset=".68" stop-color="${T.sky[1]}"/><stop offset="1" stop-color="${T.sky[0]}"/></radialGradient>
+    <radialGradient id="sn${u}"><stop offset="0" stop-color="${T.sun}" stop-opacity="1"/><stop offset=".35" stop-color="${T.sun}" stop-opacity=".55"/><stop offset="1" stop-color="${T.sun}" stop-opacity="0"/></radialGradient></defs>
+    <rect width="${W}" height="${H}" fill="url(#sk${u})"/>
+    <circle data-pulse="1" cx="${sx}" cy="${sy}" r="420" fill="url(#sn${u})" opacity=".35"/>
+    <circle cx="${sx}" cy="${sy}" r="150" fill="url(#sn${u})" opacity=".9"/></svg>`;
+  el.innerHTML=`<div class="layer" data-depth="0.05">${sky}</div>`;
+  sc.layers.forEach(L=>{
+    const col=mix(T.near,T.haze,Math.pow(1-L.depth,1.2)*.9), lu=++UID;
+    const body=L.items.map(it=>(ASSETS[it.type]||(()=>''))(it,col,T,lu)).join('');
+    el.insertAdjacentHTML('beforeend',`<div class="layer" data-depth="${L.depth}"><svg viewBox="0 0 ${W} ${H}"><defs><filter id="gl${lu}" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="14"/></filter></defs>${body}</svg></div>`);
+  });
+  scenesEl.appendChild(el);
+  const start=sc.start??t0; t0=start+sc.dur;
+  S.push({...sc,T,start,el,sun:[sx,sy],
+    layers:[...el.querySelectorAll('.layer')].map(l=>({el:l,f:+l.dataset.depth})),
+    sway:[...el.querySelectorAll('[data-sway]')].map(e=>({e,v:e.dataset.sway.split(',').map(Number)})),
+    walk:[...el.querySelectorAll('[data-walk]')].map(e=>({e,v:e.dataset.walk.split(',').map(Number),
+      lb:e.querySelector('.lb'),lf:e.querySelector('.lf'),ab:e.querySelector('.ab'),af:e.querySelector('.af'),bob:e.querySelector('.bob')})),
+    dust:[...el.querySelectorAll('[data-dust]')].map(e=>({e,v:e.dataset.dust.split(',').map(Number)})),
+    flick:[...el.querySelectorAll('[data-flicker]')].map(e=>({e,v:+e.dataset.flicker})),
+    pulse:el.querySelector('[data-pulse]')});
+});
+const TOTAL=t0;
+
+// header + brand
+$('#header').textContent=CONFIG.header||''; if(!CONFIG.header)$('#header').style.display='none';
+$('#brand').textContent=CONFIG.brand||'';
+document.documentElement.style.setProperty('--head',(TONES[CONFIG.tone]||TONES.senja).head);
+
+// captions (auto-timing bila t/d kosong)
+(function(){
+  const caps=CONFIG.captions, words=c=>c.text.trim().split(/\s+/).length;
+  const auto=caps.filter(c=>c.t==null), span=TOTAL-CONFIG.intro*.6-CONFIG.outro-.2;
+  const wsum=auto.reduce((a,c)=>a+words(c)+1.5,0); let cur=CONFIG.intro*.6;
+  caps.forEach(c=>{ if(c.t==null){c.d=(words(c)+1.5)/wsum*span;c.t=cur;cur+=c.d} });
+})();
+const CAPS=CONFIG.captions.map(c=>{const d=document.createElement('div');d.className='cap';
+  d.innerHTML=c.text.trim().split(/\s+/).map(w=>`<span>${w} </span>`).join('');capsEl.appendChild(d);
+  return{...c,el:d,sp:[...d.children]}});
+
+/* ---------- render(t): deterministik, bisa di-seek ke detik mana pun ---------- */
+function render(t){
+  const TR=CONFIG.transition;
+  $('#fader').style.opacity=1-smooth(0,CONFIG.intro,t)*(1-smooth(TOTAL-CONFIG.outro,TOTAL,t));
+  $('#header').style.opacity=smooth(CONFIG.intro*.7,CONFIG.intro*.7+1,t);
+  S.forEach((sc,i)=>{
+    const next=S[i+1];
+    const o=i===0?1:smooth(sc.start-TR/2,sc.start+TR/2,t);
+    const vis=o>0.001 && (!next || t<next.start+TR/2);
+    sc.el.style.visibility=vis?'visible':'hidden'; sc.el.style.opacity=o;
+    if(!vis)return;
+    const p=ease(clamp((t-(sc.start-TR/2))/(sc.dur+TR))), cam=sc.cam||{};
+    const z=lerp(...(cam.zoom||[1,1.05]),p), pan=lerp(...(cam.pan||[0,0]),p), panY=lerp(...(cam.panY||[0,0]),p);
+    sc.layers.forEach(L=>{const k=.3+.7*L.f, s=1+(z-1)*k;
+      L.el.style.transformOrigin=`${sc.sun[0]}px ${sc.sun[1]}px`;
+      L.el.style.transform=`translate(${(pan*L.f).toFixed(2)}px,${(panY*L.f).toFixed(2)}px) scale(${s.toFixed(4)})`;});
+    const lt=t-sc.start;
+    sc.sway.forEach(({e,v:[a,sp,ph,ox,oy]})=>e.setAttribute('transform',`rotate(${(a*Math.sin(t*sp*2+ph)).toFixed(3)} ${ox} ${oy})`));
+    sc.walk.forEach(w=>{const[x0,x1,y,s,dir,sp]=w.v, prog=clamp((lt+TR/2)/(sc.dur+TR)), x=lerp(x0,x1,prog);
+      const ph=t*sp*Math.PI*2, a=Math.sin(ph)*26;
+      w.e.setAttribute('transform',`translate(${x.toFixed(2)} ${y}) scale(${s*dir} ${s})`);
+      w.bob.setAttribute('transform',`translate(0 ${(-Math.abs(Math.cos(ph))*4).toFixed(2)})`);
+      w.lf.setAttribute('transform',`rotate(${(-a).toFixed(2)})`); w.lb.setAttribute('transform',`rotate(${a.toFixed(2)})`);
+      w.af.setAttribute('transform',`translate(4 -158) rotate(${(a*.9).toFixed(2)})`); w.ab.setAttribute('transform',`translate(-2 -158) rotate(${(-a*.9).toFixed(2)})`);});
+    sc.dust.forEach(({e,v:[x,y,sp,ph]})=>{const yy=y-((t*sp*22)%300), xx=x+Math.sin(t*sp+ph)*18;
+      e.setAttribute('cx',xx.toFixed(1));e.setAttribute('cy',yy.toFixed(1));
+      e.setAttribute('opacity',(Math.max(0,Math.sin(t*sp*1.7+ph))*.75).toFixed(3));});
+    sc.flick.forEach(({e,v})=>e.setAttribute('opacity',(.5+.08*Math.sin(t*7+v)+.05*Math.sin(t*13.3+v*2)).toFixed(3)));
+    if(sc.pulse)sc.pulse.setAttribute('opacity',(.33+.05*Math.sin(t*1.3)).toFixed(3));
+  });
+  CAPS.forEach(c=>{
+    const a=smooth(c.t,c.t+.28,t)*(1-smooth(c.t+c.d-.3,c.t+c.d,t));
+    c.el.style.opacity=a.toFixed(3); if(a<=0)return;
+    const hl=(t-c.t)/(c.d*.72)*c.sp.length;
+    c.sp.forEach((s,i)=>{s.style.opacity=(.38+.62*clamp(hl-i)).toFixed(3)});
+  });
+}
+
+/* ---------- playback, debug, export hooks ---------- */
+const Q=new URLSearchParams(location.search);
+const RENDER=Q.has('render');
+function fit(){if(RENDER){stage.style.left=stage.style.top='0';stage.style.transform='none';return}
+  const k=Math.min(innerWidth/1080,innerHeight/1920);stage.style.transform=`translate(-50%,-50%) scale(${k})`;}
+addEventListener('resize',fit);fit();
+
+window.__duration=TOTAL; window.__seek=t=>render(t);
+let playing=!Q.has('t')&&!RENDER, T=+Q.get('t')||0, last=null;
+const audio=CONFIG.audio&&!RENDER?new Audio(CONFIG.audio):null;
+const scrub=$('#scrub'); scrub.max=TOTAL;
+if(Q.has('debug')){$('#ui').style.display='flex'}
+function tick(ts){
+  if(playing){ if(audio&&!audio.paused) T=audio.currentTime; else if(last!=null) T+=(ts-last)/1000;
+    if(T>=TOTAL){T=Q.has('loop')?0:TOTAL; if(!Q.has('loop'))playing=false;} }
+  last=ts; render(T); scrub.value=T; $('#tt').textContent=T.toFixed(2)+' / '+TOTAL.toFixed(2);
+  $('#pp').textContent=playing?'❚❚':'▶'; requestAnimationFrame(tick);
+}
+function toggle(){ if(T>=TOTAL)T=0; playing=!playing; if(audio){audio.currentTime=T; playing?audio.play():audio.pause()} }
+if(!RENDER){requestAnimationFrame(tick);
+  stage.addEventListener('click',toggle); $('#pp').onclick=toggle;
+  addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();toggle()}});
+  scrub.oninput=()=>{T=+scrub.value;playing=false;if(audio)audio.pause()};}
+else render(+Q.get('t')||0);
+(document.fonts?document.fonts.ready:Promise.resolve()).then(()=>{window.__ready=true});
+</script>
+</body>
+</html>
